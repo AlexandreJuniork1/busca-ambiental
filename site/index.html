@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Busca Ambiental</title>
+<meta name="description" content="Encontre laudos e licenças ambientais fictícios e veja por que cada documento apareceu.">
+<meta name="theme-color" content="#0C3626">
+<link rel="canonical" href="https://busca-ambiental.netlify.app/">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="pt_BR">
+<meta property="og:url" content="https://busca-ambiental.netlify.app/">
+<meta property="og:title" content="Busca Ambiental">
+<meta property="og:description" content="Encontre laudos e licenças ambientais fictícios e veja por que cada documento apareceu.">
+<meta property="og:image" content="https://busca-ambiental.netlify.app/imagens/compartilhar.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icone.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600;800&family=JetBrains+Mono&display=swap">
+<link rel="stylesheet" href="estilo.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<header class="topo">
+  <div><strong>Busca Ambiental</strong><span>Demonstração com documentos fictícios</span></div>
+  <nav class="menu" aria-label="Telas"><a href="#buscar">Buscar</a><a href="#origem">Origem</a><a href="#analisar">Analisar</a><a href="#feito">Como foi feito</a></nav>
+</header>
+<div data-tela="buscar">
+<form id="busca" role="search">
+  <section class="abre">
+    <img class="mata" src="imagens/nevoa.webp" alt="" fetchpriority="high">
+    <div class="ceu" aria-hidden="true"></div>
+    <h1>Encontre o laudo certo e veja por que ele apareceu</h1>
+    <div class="campo">
+      <input id="q" name="q" type="search" maxlength="200" aria-label="Buscar documentos" placeholder="Ex.: onça-pintada" value="aves em área de nascente" autocomplete="off">
+      <button>Buscar</button>
+    </div>
+    <div class="atalhos">
+      <button type="button" id="como">Ver como funciona</button>
+    </div>
+    <div class="ave" data-foto="arara"></div>
+  </section>
+  <fieldset class="temas">
+    <legend class="oculto">Tema</legend>
+    <label class="tema"><input type="checkbox" name="tema" value="fauna"><img src="imagens/onca.webp" alt=""><span>Fauna<small>Aves e mamíferos</small></span></label>
+    <label class="tema"><input type="checkbox" name="tema" value="vegetacao"><img src="imagens/mata.webp" alt=""><span>Vegetação<small>Mata e replantio</small></span></label>
+    <label class="tema"><input type="checkbox" name="tema" value="agua"><img src="imagens/cachoeira.webp" alt=""><span>Água<small>Rios e nascentes</small></span></label>
+    <label class="tema"><input type="checkbox" name="tema" value="solo"><img src="imagens/colinas.webp" alt=""><span>Solo<small>Relevo e erosão</small></span></label>
+  </fieldset>
+  <div class="filtros">
+    <fieldset class="chips">
+      <legend class="oculto">Tipo de documento</legend>
+      <label><input type="checkbox" name="tipo" value="Laudo"><span>Laudo</span></label>
+      <label><input type="checkbox" name="tipo" value="Licença"><span>Licença</span></label>
+      <label><input type="checkbox" name="tipo" value="Parecer"><span>Parecer</span></label>
+      <label><input type="checkbox" name="vigente" value="1"><span>Licenças vigentes</span></label>
+    </fieldset>
+    <button type="button" id="limpar">Limpar filtros</button>
+    <details class="mais">
+      <summary>Mais filtros</summary>
+      <div class="escolhas">
+    <label class="escolha">Estudo<select name="estudo"><option value="">Todos</option><option value="EIA">EIA (completo)</option><option value="RCA">RCA (simples)</option><option value="PCA">PCA (plano)</option></select></label>
+    <label class="escolha">Etapa<select name="etapa"><option value="">Todas</option><option value="LP">LP (prévia)</option><option value="LI">LI (instalação)</option><option value="LO">LO (operação)</option></select></label>
+    <label class="escolha">Município<select name="municipio"><option value="">Todos</option><option>Boa Vereda</option><option>Lagoa Funda</option><option>Morro Largo</option><option>Pedra Alta</option><option>Vale do Sereno</option></select></label>
+    <label class="escolha">De<select name="de"><option value="">Início</option><option>2022</option><option>2023</option><option>2024</option><option>2025</option><option>2026</option></select></label>
+    <label class="escolha">Até<select name="ate"><option value="">Hoje</option><option>2022</option><option>2023</option><option>2024</option><option>2025</option><option>2026</option></select></label>
+      </div>
+    <details class="ajuda">
+      <summary>O que significa cada filtro?</summary>
+      <div>
+        <section><h3>Tipo de documento</h3><dl>
+          <dt>Laudo</dt><dd>O que o técnico viu e mediu no local.</dd>
+          <dt>Licença</dt><dd>A autorização para fazer a obra ou a atividade.</dd>
+          <dt>Parecer</dt><dd>A opinião de um técnico sobre um pedido ou estudo.</dd>
+          <dt>Licenças vigentes</dt><dd>Só as que ainda estão dentro da validade.</dd></dl></section>
+        <section><h3>Estudo</h3><dl>
+          <dt>EIA</dt><dd>Estudo de Impacto Ambiental. É o mais completo, para obra grande.</dd>
+          <dt>RCA</dt><dd>Relatório de Controle Ambiental. É mais simples, para impacto menor.</dd>
+          <dt>PCA</dt><dd>Plano de Controle Ambiental. Diz como o dano será evitado.</dd></dl></section>
+        <section><h3>Etapa</h3><dl>
+          <dt>LP</dt><dd>Licença Prévia. O lugar e a ideia foram aceitos.</dd>
+          <dt>LI</dt><dd>Licença de Instalação. Já pode construir.</dd>
+          <dt>LO</dt><dd>Licença de Operação. Já pode funcionar.</dd></dl></section>
+      </div>
+    </details>
+    </details>
+  </div>
+</form>
+<main class="corpo">
+  <h2 id="conta" role="status">Buscando documentos</h2>
+  <ol id="lista"></ol>
+  <button type="button" id="ver-todos" hidden></button>
+  <p class="feito-com">Esta tela usa <button type="button" data-parte="A tela">JavaScript na página</button> <button type="button" data-parte="O atendente">Node.js no servidor</button> <button type="button" data-parte="A busca">Elasticsearch na busca</button></p>
+  <p id="motor"></p>
+</main>
+</div>
+<section class="campo-tela" data-tela="origem" hidden aria-labelledby="origem-titulo">
+  <h2 id="origem-titulo">De onde vêm os documentos</h2>
+  <p>Antes de virar laudo, alguém foi até o lugar e coletou os dados. Clique em uma foto para ver os documentos daquele assunto.</p>
+  <ul class="tarefas">
+    <li data-foto="campoFauna"><h3>Animais</h3><p>Uma câmera presa na árvore fotografa os bichos que passam.</p>
+      <button type="button" data-ver-tema="fauna">Ver documentos de animais</button></li>
+    <li data-foto="campoFlora"><h3>Árvores</h3><p>Uma fita mede o tronco, e a espécie é anotada.</p>
+      <button type="button" data-ver-tema="vegetacao">Ver documentos de árvores</button></li>
+    <li data-foto="campoAgua"><h3>Água</h3><p>Um frasco leva a água do rio para o laboratório.</p>
+      <button type="button" data-ver-tema="agua">Ver documentos de água</button></li>
+    <li data-foto="campoSolo"><h3>Solo</h3><p>Um buraco mostra as camadas da terra e o risco de erosão.</p>
+      <button type="button" data-ver-tema="solo">Ver documentos de solo</button></li>
+  </ul>
+</section>
+<section class="analise" data-tela="analisar" hidden aria-labelledby="analise-titulo">
+  <h2 id="analise-titulo">Laudos em análise</h2>
+  <p>Escolha um laudo, leia o PDF e decida: aprovar ou devolver.</p>
+  <div class="acoes"><button type="button" id="como-analise">Me mostre como funciona</button>
+  <div id="envio" hidden><label><input type="file" accept="application/pdf"><span>Enviar um laudo em PDF</span></label><span role="status"></span></div></div>
+  <div class="mesa"><ul id="fila"></ul><article id="ficha"></article></div>
+  <p class="feito-com">Esta tela usa <button type="button" data-parte="A IA">Python e IA para ler o PDF</button> <button type="button" data-parte="O histórico">SQL para guardar o histórico</button></p>
+  <p id="onde-grava"></p>
+</section>
+<section class="feito" data-tela="feito" hidden aria-labelledby="feito-titulo">
+  <h2 id="feito-titulo">Como foi feito</h2>
+  <p>Cada tecnologia tem um trabalho só. Clique em uma para ver o código dela.</p>
+  <div class="grupo"><h3>Front-end<small>O que você vê</small></h3><ul>
+    <li><button type="button" data-parte="A tela"><b>HTML, CSS e JavaScript</b>Mostram a página, os filtros e os resultados.</button></li>
+  </ul></div>
+  <div class="grupo"><h3>Back-end<small>O que trabalha por trás</small></h3><ul>
+    <li><button type="button" data-parte="O atendente"><b>Node.js com API REST</b>Recebe os pedidos da página e devolve a resposta.</button></li>
+    <li><button type="button" data-parte="A busca"><b>Elasticsearch</b>Procura nos documentos e põe o melhor em primeiro.</button></li>
+    <li><button type="button" data-parte="A pergunta"><b>Consulta da busca</b>Mostra o que a sua última busca perguntou ao sistema.</button></li>
+    <li><button type="button" data-parte="O histórico"><b>SQL (SQLite)</b>Guarda cada aprovação e devolução dos laudos.</button></li>
+    <li><button type="button" data-parte="A IA"><b>Python com IA (Ollama)</b>Lê o PDF e sugere o assunto do laudo.</button></li>
+  </ul></div>
+  <div class="grupo"><h3>Qualidade<small>O que garante que funciona</small></h3><ul>
+    <li><button type="button" data-parte="Os testes"><b>Testes automáticos</b>Conferem a busca, a análise e as falhas da IA.</button></li>
+  </ul></div>
+  <button type="button" id="ver-codigo">Ver o código desde o começo</button>
+</section>
+<footer>
+  <p>Todos os documentos, municípios e empresas são inventados. Os animais das fotos são reais e vivem no Brasil.</p>
+  <details><summary>Créditos das fotos</summary><p id="creditos"></p></details>
+</footer>
+<dialog id="codigo" aria-labelledby="codigo-titulo">
+  <header><h1 id="codigo-titulo">Por trás da busca</h1><button type="button" class="voltar">Voltar ao site</button></header>
+  <div class="verso"><nav aria-label="Partes do código"></nav><article class="parte"></article></div>
+</dialog>
+<div id="foco" hidden></div>
+<section id="tutorial" role="dialog" aria-labelledby="passo-titulo" aria-describedby="passo-texto" hidden>
+  <small></small>
+  <div aria-live="polite"><h2 id="passo-titulo"></h2><p id="passo-texto"></p></div>
+  <div class="acoes">
+    <button type="button" data-acao="fechar">Sair</button>
+    <button type="button" data-acao="voltar">Voltar</button>
+    <button type="button" data-acao="avancar">Próximo</button>
+  </div>
+</section>
+</body>
+</html>
