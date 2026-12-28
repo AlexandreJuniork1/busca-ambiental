@@ -1,0 +1,14 @@
+node_modules/
+dados/
+.env
+.netlify/
+*.zip
+__pycache__/
+
+# Notas particulares do projeto
+.claude/
+CLAUDE.md
+memoria.md
+specs/
+produto/
+referencias/

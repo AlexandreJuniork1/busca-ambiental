@@ -1,0 +1,21 @@
+{
+  "name": "busca-ambiental",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Busca em laudos e licenças ambientais fictícios",
+  "scripts": {
+    "documentos": "node scripts/gerar-documentos.js",
+    "codigo": "node scripts/gerar-codigo.js",
+    "exemplos": "node scripts/gerar-exemplos.js",
+    "indexar": "node api/indexar.js",
+    "start": "node api/servidor.js",
+    "test": "node --test testes/*.test.js && python -m unittest discover -s testes"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "pdfkit": "^0.21.0"
+  }
+}

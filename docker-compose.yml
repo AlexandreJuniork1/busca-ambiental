@@ -1,0 +1,10 @@
+# Elasticsearch só para uso neste computador: a porta não fica aberta na rede.
+services:
+  elasticsearch:
+    image: elasticsearch:9.6.0
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: "false"
+      ES_JAVA_OPTS: -Xms512m -Xmx512m
+    ports:
+      - "127.0.0.1:9200:9200"
