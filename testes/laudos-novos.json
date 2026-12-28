@@ -1,0 +1,77 @@
+[
+ {
+  "titulo": "Laudo de répteis da Serra Azul",
+  "texto": "Foram encontradas nove espécies de cobras e lagartos. Os filhotes aparecem no fim da chuva.",
+  "tema": "fauna"
+ },
+ {
+  "titulo": "Monitoramento de abelhas nativas",
+  "texto": "O estudo contou colmeias em troncos de árvores e recomenda manter as flores do entorno.",
+  "tema": "fauna"
+ },
+ {
+  "titulo": "Relatório de atropelamento de animais",
+  "texto": "Em seis meses, 40 bichos foram atropelados na rodovia, a maioria perto do rio.",
+  "tema": "fauna"
+ },
+ {
+  "titulo": "Laudo de sapos e pererecas do brejo",
+  "texto": "A equipe gravou o canto de 14 espécies de anfíbios durante a noite.",
+  "tema": "fauna"
+ },
+ {
+  "titulo": "Laudo de poda urbana",
+  "texto": "As árvores da avenida têm galhos secos. A poda deve ser feita no inverno.",
+  "tema": "vegetacao"
+ },
+ {
+  "titulo": "Projeto de reflorestamento da encosta",
+  "texto": "Serão plantadas 5 mil mudas nativas para segurar o terreno.",
+  "tema": "vegetacao"
+ },
+ {
+  "titulo": "Levantamento de bromélias",
+  "texto": "As plantas foram contadas em 12 trechos de mata fechada.",
+  "tema": "vegetacao"
+ },
+ {
+  "titulo": "Laudo de qualidade do poço artesiano",
+  "texto": "A coleta mostrou água limpa, sem bactérias, a 80 metros de profundidade.",
+  "tema": "agua"
+ },
+ {
+  "titulo": "Análise de efluentes da fábrica",
+  "texto": "O esgoto tratado é lançado no córrego dentro do limite permitido.",
+  "tema": "agua"
+ },
+ {
+  "titulo": "Laudo de cheia do Rio Pardo",
+  "texto": "O nível subiu três metros após a chuva e alcançou a estrada de terra.",
+  "tema": "agua"
+ },
+ {
+  "titulo": "Laudo de deslizamento do talude",
+  "texto": "A terra cedeu depois da escavação. Recomenda-se um muro de contenção.",
+  "tema": "solo"
+ },
+ {
+  "titulo": "Sondagem para o aterro municipal",
+  "texto": "O terreno é argiloso até 9 metros e serve para receber a camada de proteção.",
+  "tema": "solo"
+ },
+ {
+  "titulo": "Laudo de ruído noturno",
+  "texto": "As medições passaram do limite permitido em dois bairros vizinhos.",
+  "tema": null
+ },
+ {
+  "titulo": "Receita de bolo de cenoura",
+  "texto": "Bata os ovos, junte a farinha e asse por quarenta minutos.",
+  "tema": null
+ },
+ {
+  "titulo": "Ata de reunião do condomínio",
+  "texto": "Os moradores aprovaram a troca do portão e a nova taxa mensal.",
+  "tema": null
+ }
+]
