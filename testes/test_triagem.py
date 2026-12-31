@@ -354,14 +354,15 @@ class PdfComProblema(unittest.TestCase):
         self.assertEqual(json.loads(r.stdout)["sugestao"]["temas"], ["fauna"])
 
     def test_pdf_pequeno_com_texto_demais_e_interrompido(self):
-        # Menos de 3 KB que viram 1 MB de texto na mesma linha. Sem o prazo, a leitura passa de 20 segundos.
+        # Menos de 3 KB que viram 1 MB de texto na mesma linha. Sem o prazo, a leitura pode passar de 20 segundos.
         d = pymupdf.open()
         pagina = d.new_page()
         pagina.insert_text((50, 50), "Laudo", fontname="helv")
         d.update_stream(pagina.get_contents()[0], b"BT /helv 12 Tf 50 700 Td " + b"(aaaaaaaaaa) Tj " * 62_500 + b"ET")
         dados = d.tobytes(deflate=True)
         self.assertLess(len(dados), 3000)
-        with mock.patch.object(triagem, "PRAZO_LEITURA", 3):
+        # O prazo é menor que o tempo de ligar o Python. Com 3 segundos, um computador rápido lia tudo antes e o teste falhava.
+        with mock.patch.object(triagem, "PRAZO_LEITURA", 0.1):
             inicio = time.monotonic()
             self.assertIn("pesado demais", triagem.responder(dados)["erro"])
             self.assertLess(time.monotonic() - inicio, 6)
