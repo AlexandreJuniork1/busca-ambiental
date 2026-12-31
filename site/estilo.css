@@ -154,6 +154,8 @@ pre{margin-top:12px;max-height:260px;overflow:auto;font:13px/1.55 "JetBrains Mon
 .resultado .foto img{width:100%;border-radius:18px}
 .resultado p{max-width:75ch}
 .resultado h3{font-size:24px}
+/* Título de laudo enviado pode ter palavra enorme, como nome de arquivo */
+.resultado,#fila,#ficha{overflow-wrap:anywhere}
 .resultado .dados{margin:4px 0 10px}
 .resultado .abrir{display:inline-block}
 .primeiro{display:block;width:max-content;max-width:100%;background:var(--mata);color:#fff;font-weight:600;font-size:15px;padding:4px 12px;border-radius:8px;margin-bottom:10px}
@@ -169,7 +171,7 @@ section.analise{flex:1;background:var(--nevoa);padding:36px var(--lado) 48px}
 #onde-grava,#motor{margin-top:14px;font-size:15px;color:var(--apoio)}
 .agora{margin:16px 0 24px}
 .agora p{font-size:19px;margin-bottom:12px}
-.devolver{margin-top:22px}
+.devolver,.confirmar{margin-top:22px}
 #ficha details{border-top:2px solid var(--nevoa);padding:14px 0}
 #ficha summary{cursor:pointer;font-weight:600;color:var(--mata);width:max-content}
 #ficha details[open] summary{margin-bottom:12px}
@@ -209,6 +211,7 @@ section.analise{flex:1;background:var(--nevoa);padding:36px var(--lado) 48px}
 #ficha{background:#fff;border-radius:24px;padding:32px}
 #ficha h3{font-size:28px}#ficha h3:focus{outline:0}
 #envio{display:flex;flex-wrap:wrap;align-items:center;gap:12px 18px}
+#envio small{font-size:15px;color:var(--apoio)}
 #envio input{position:absolute;opacity:0;width:1px;height:1px}
 #envio label span{display:block;background:var(--folha);color:#fff;font-weight:600;padding:12px 20px;border-radius:14px}
 #envio label:hover span{background:var(--mata)}#envio :disabled+span{opacity:.6;cursor:wait}
@@ -222,6 +225,8 @@ section.analise{flex:1;background:var(--nevoa);padding:36px var(--lado) 48px}
 .historico time{margin-left:12px;color:var(--apoio);font-size:15px}
 #ficha label{display:block;font-weight:600;margin-bottom:6px;cursor:default}
 #ficha textarea{width:100%;font:inherit;color:inherit;padding:12px 14px;border:2px solid #7FA08E;border-radius:12px;resize:vertical}
+#ficha .escolha{display:grid}
+#ficha select{border:2px solid #7FA08E;background:#fff;font-weight:400}
 .erro{color:#9A2A12;font-weight:600}.erro:not(:empty){margin-top:8px}
 .decidir{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
 .decidir .abrir{background:var(--mata)}.decidir .abrir:hover{background:var(--folha)}

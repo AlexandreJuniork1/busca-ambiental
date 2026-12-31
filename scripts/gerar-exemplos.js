@@ -1,18 +1,15 @@
 // Gera os PDFs dos laudos de exemplo e guarda a sugestão da IA para o site público, que não tem servidor.
 import { copyFileSync, createWriteStream, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { basename } from 'node:path';
 import { finished } from 'node:stream/promises';
 import PDFDocument from 'pdfkit';
 import { lerLaudo } from '../api/triagem.js';
-
-const LAUDOS = {
-  'laudo-morcegos': ['Laudo de morcegos da Gruta do Vento', 'A equipe visitou a gruta em oito noites e registrou 11 espécies de morcegos.', 'A entrada da gruta deve ficar livre entre outubro e janeiro, quando os filhotes nascem.'],
-  'laudo-ruido': ['Laudo de ruído da Pedreira do Morro Largo', 'O ruído foi medido em seis pontos perto da pedreira, durante as detonações de rocha.', 'Dois pontos passaram do limite. O laudo recomenda uma barreira de terra ao lado da estrada.'],
-  'laudo-orquideas': ['Laudo de orquídeas da Mata das Lontras', 'Foram encontradas 23 espécies de orquídeas nas árvores da mata, quatro delas ameaçadas.', 'As plantas devem ser levadas para árvores próximas antes do corte da vegetação.'],
-};
+import { EXEMPLOS } from '../site/fluxo.js';
 
 mkdirSync('exemplos', { recursive: true });
 const sugestoes = [];
-for (const [nome, [titulo, ...paginas]] of Object.entries(LAUDOS)) {
+for (const { titulo, pdf: caminho, paginas } of EXEMPLOS) {
+  const nome = basename(caminho, '.pdf');
   const pdf = new PDFDocument({ size: 'A4', margin: 64, autoFirstPage: false, info: { Title: titulo } });
   const arquivo = createWriteStream(`exemplos/${nome}.pdf`);
   pdf.pipe(arquivo);

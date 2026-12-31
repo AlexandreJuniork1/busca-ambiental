@@ -13,13 +13,13 @@ const BUSCA = [
   { alvo: '.filtros', q: 'nascente', tipo: 'Licença', titulo: 'Filtre a lista', texto: 'O site buscou "nascente" e deixou só as licenças. Não conhece uma sigla? Abra "Mais filtros": lá tem a explicação.' },
 ];
 const ANALISE = [
-  { alvo: '#fila', laudo: true, titulo: 'Escolha um laudo', texto: 'Estes laudos são novos e esperam uma pessoa ler. O site abriu um que está "Em análise".' },
-  { alvo: '.agora', laudo: true, titulo: 'Leia e decida', texto: 'Abra o PDF e leia. Está tudo certo? Aprove.' },
-  { alvo: '.agora', laudo: true, comenta: 'Falta o mapa dos pontos de medição.', titulo: 'Falta algo? Devolva', texto: 'Escreva o que falta, como neste exemplo. O tutorial não confirma: quem decide é você.' },
+  { alvo: '#fila', laudo: true, titulo: 'Escolha um laudo', texto: 'Clique em um laudo para abrir. A etiqueta mostra em que etapa ele está.' },
+  { alvo: '.agora', laudo: true, titulo: 'Leia e decida', texto: 'Em um laudo "Em análise", abra o PDF e leia. Está tudo certo? Aprove e confirme o assunto e o tipo.' },
+  { alvo: '.agora', laudo: true, comenta: 'Falta o mapa dos pontos de medição.', titulo: 'Falta algo? Devolva', texto: 'Clique em devolver e escreva o que falta. O tutorial não confirma: quem decide é você.' },
   { alvo: '.sugestao', laudo: true, abre: true, titulo: 'A IA dá só um palpite', texto: 'Ela sugere o assunto e mostra laudos parecidos. Pode errar e nunca aprova nada.' },
 ];
 
-export function prepararTutorial(form, buscar) {
+export function prepararTutorial(form, buscar, filaPronta) {
   const painel = $('#tutorial');
   const foco = $('#foco');
   const [voltar, avancar, fechar] = ['voltar', 'avancar', 'fechar'].map((n) => painel.querySelector(`[data-acao=${n}]`));
@@ -81,8 +81,12 @@ export function prepararTutorial(form, buscar) {
     if (passo.q) await buscar();
     if (minha !== vez) return;
     if (passo.laudo) {
-      $('#fila button:has(.selo.analise)')?.click(); // abre a ficha de novo, sem mudar nada no laudo
-      if (passo.comenta && $('#comentario')) {
+      await filaPronta(); // a fila pode ainda estar chegando do servidor
+      if (minha !== vez) return;
+      const emAnalise = $('#fila button:has(.selo.analise)');
+      emAnalise?.click(); // abre a ficha de novo, sem mudar nada no laudo
+      // Só um laudo em análise pode ser devolvido. A fila do servidor pode não ter nenhum.
+      if (passo.comenta && emAnalise) {
         $('.devolver').hidden = false;
         $('#comentario').value = passo.comenta;
       }
@@ -103,9 +107,11 @@ export function prepararTutorial(form, buscar) {
     atual = -1;
     painel.hidden = true;
     destacar();
-    // Devolve a busca e os filtros que a pessoa tinha antes.
-    for (const [campo, valor] of antes) campo[campo.type === 'checkbox' ? 'checked' : 'value'] = valor;
-    if (passos === BUSCA) buscar();
+    // Devolve a busca e os filtros que a pessoa tinha antes. O tutorial da análise não mexe neles.
+    if (passos === BUSCA) {
+      for (const [campo, valor] of antes) campo[campo.type === 'checkbox' ? 'checked' : 'value'] = valor;
+      buscar();
+    }
     // Volta para o botão em que o tutorial começou.
     inicio.scrollIntoView({ block: 'center', behavior: calmo.matches ? 'auto' : 'smooth' });
     inicio.focus({ preventScroll: true });

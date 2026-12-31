@@ -1,5 +1,6 @@
 // Tela da análise: a fila de laudos, o histórico de cada um e os botões da próxima etapa.
-import { API } from './config.js';
+import { API_LAUDOS } from './config.js';
+import { TIPOS } from './consulta.js';
 import { SUGESTOES } from './sugestoes.js';
 import { SITUACOES, ACOES, ORIENTACOES, EXEMPLOS, MudancaInvalida, conferirMudanca } from './fluxo.js';
 
@@ -13,32 +14,36 @@ function criar(tag, props = {}, ...filhos) {
   return e;
 }
 
-// Projeto completo: a API grava no banco SQL.
+// Com servidor: a API grava no banco SQL. Todo pedido devolve { laudos, envio }.
 const comApi = {
-  async pedir(caminho = '', opcoes) {
-    const r = await fetch(`/api/laudos${caminho}`, opcoes);
+  async pedir(caminho = '', opcoes, segundos = 8) {
+    const r = await fetch(`${API_LAUDOS}${caminho}`, { ...opcoes, signal: AbortSignal.timeout(segundos * 1000) });
     const corpo = await r.json();
-    if (!r.ok) throw r.status < 500 ? new MudancaInvalida(corpo.erro) : new Error(corpo.erro);
+    // O erro da API já vem em uma frase que diz o que fazer.
+    if (corpo.erro) throw new MudancaInvalida(corpo.erro);
+    if (!r.ok || !corpo.laudos?.length) throw new Error(`A API respondeu ${r.status}`);
     return corpo;
   },
   listar() { return this.pedir(); },
-  enviar(pdf) { return this.pedir('', { method: 'POST', headers: { 'Content-Type': 'application/pdf' }, body: pdf }); },
+  // Ler o PDF demora mais que os outros pedidos. No computador, a IA pode levar até 90 segundos, e a tela espera um pouco mais.
+  enviar(pdf) { return this.pedir('', { method: 'POST', headers: { 'Content-Type': 'application/pdf' }, body: pdf }, 95); },
+  // Aprovar também põe o laudo na busca, que pode demorar. Se a tela desistisse antes, mostraria erro com o laudo aprovado.
   mudar(laudo, pedido) {
     return this.pedir(`/${laudo.id}/situacao`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...pedido, de: laudo.situacao }),
-    });
+    }, 35);
   },
 };
 
-// Site público: não há servidor, então as mudanças ficam só nesta página aberta.
+// Sem servidor: as mudanças ficam só nesta página aberta, e o laudo aprovado não entra na busca.
 const semApi = {
   laudos: EXEMPLOS.map((l, i) => ({ ...l, id: i + 1, sugestao: SUGESTOES[i], situacao: l.historico.at(-1).para })),
-  async listar() { return this.laudos; },
+  async listar() { return { laudos: this.laudos, envio: false }; },
   async mudar(laudo, pedido) {
-    const mudanca = conferirMudanca(laudo.situacao, pedido);
+    const { tema = null, tipo = null, ...mudanca } = conferirMudanca(laudo.situacao, pedido);
     this.laudos = this.laudos.map((l) => (l.id !== laudo.id ? l
-      : { ...l, situacao: mudanca.para, historico: [...l.historico, { ...mudanca, em: new Date().toISOString() }] }));
-    return this.laudos;
+      : { ...l, tema, tipo, situacao: mudanca.para, historico: [...l.historico, { ...mudanca, em: new Date().toISOString() }] }));
+    return this.listar();
   },
 };
 
@@ -59,47 +64,91 @@ function sugestao({ certeza, temas, parecidos, ia }) {
     criar('small', {}, 'O sistema pode errar. Quem decide é a pessoa.'));
 }
 
-export async function prepararAnalise() {
+// Recebe a função que leva um laudo até a busca. Devolve outra, que espera a fila ficar pronta.
+export function prepararAnalise(verNaBusca) {
   const fila = $('#fila');
   const ficha = $('#ficha');
-  const dados = API ? comApi : semApi;
+  let dados = comApi;
   let laudos = [];
   let aberto;
+  let carregando;
+  let gravando = false; // uma mudança está a caminho do servidor
 
   const selo = (s) => criar('span', { className: `selo ${s}` }, SITUACOES[s]);
+
+  function mostrarFila() {
+    const tinhaFoco = fila.contains(document.activeElement);
+    fila.replaceChildren(...laudos.map((l) => {
+      const b = criar('button', { type: 'button', disabled: gravando, onclick: () => abrir(l.id) }, criar('b', {}, l.titulo), selo(l.situacao));
+      b.setAttribute('aria-current', l.id === aberto);
+      return criar('li', {}, b);
+    }));
+    if (tinhaFoco) fila.querySelector('[aria-current=true]').focus({ preventScroll: true });
+  }
 
   function mostrar(foco) {
     const laudo = laudos.find((l) => l.id === aberto) ?? laudos[0];
     aberto = laudo.id;
-    fila.replaceChildren(...laudos.map((l) => {
-      const b = criar('button', { type: 'button', onclick: () => abrir(l.id) }, criar('b', {}, l.titulo), selo(l.situacao));
-      b.setAttribute('aria-current', l.id === aberto);
-      return criar('li', {}, b);
-    }));
+    mostrarFila();
 
     const titulo = criar('h3', { tabIndex: -1 }, laudo.titulo);
     const erro = criar('p', { className: 'erro' });
     erro.setAttribute('role', 'alert');
+    const andamento = criar('p');
+    andamento.setAttribute('role', 'status');
     // O motivo só aparece para quem clica em devolver.
     const comentario = criar('textarea', { id: 'comentario', rows: 2, maxLength: 500 });
+    // O assunto já vem marcado quando a sugestão é um só. Sem sugestão, ou em dúvida entre dois, a pessoa precisa escolher.
+    const { temas } = laudo.sugestao;
+    const sugerido = temas.length === 1 ? temas[0] : undefined;
+    const tema = criar('select', { required: true }, ...(sugerido ? [] : [new Option('Escolha o assunto', '')]),
+      ...Object.entries(TEMAS).map(([valor, nome]) => new Option(nome, valor, valor === sugerido, valor === sugerido)));
+    const tipo = criar('select', {}, ...TIPOS.map((t) => new Option(t)));
+    const campos = { comentario, tema, tipo, andamento };
     const botao = (a, nome, onclick) => criar('button', { type: 'button', className: a.para, onclick }, nome);
     const devolver = criar('div', { className: 'devolver', hidden: true },
       criar('label', { htmlFor: 'comentario' }, 'O que falta corrigir?'), comentario,
-      criar('div', { className: 'decidir' }, botao({ para: 'devolvido' }, 'Confirmar devolução', () => mudar(laudo, 'devolvido', comentario, erro))));
+      criar('div', { className: 'decidir' }, botao({ para: 'devolvido' }, 'Confirmar devolução', () => mudar(laudo, 'devolvido', campos, erro))));
+    // O assunto e o tipo só aparecem para quem clica em aprovar.
+    const confirmar = criar('div', { className: 'confirmar', hidden: true },
+      criar('p', {}, temas.length > 1
+        ? `O sistema ficou em dúvida entre ${temas.map((t) => TEMAS[t]).join(' e ')}. Escolha o assunto e confira o tipo.`
+        : 'Confira o assunto e o tipo antes de aprovar.'),
+      criar('div', { className: 'escolhas' }, criar('label', { className: 'escolha' }, 'Assunto', tema), criar('label', { className: 'escolha' }, 'Tipo de documento', tipo)),
+      criar('div', { className: 'decidir' }, botao({ para: 'aprovado' }, 'Confirmar aprovação', () => tema.reportValidity() && mudar(laudo, 'aprovado', campos, erro))));
+    // Abre uma das duas partes por vez e leva o foco até ela.
+    const mostrarParte = (parte, campo) => {
+      devolver.hidden = parte !== devolver;
+      confirmar.hidden = parte !== confirmar;
+      erro.textContent = '';
+      campo.focus();
+    };
     const decidir = criar('div', { className: 'decidir' });
     if (laudo.pdf) decidir.append(criar('a', { className: 'abrir', href: laudo.pdf, target: '_blank', rel: 'noopener' }, 'Abrir o PDF'));
-    decidir.append(...ACOES[laudo.situacao].map((a) => botao(a, a.nome, a.para === 'devolvido'
-      ? () => { devolver.hidden = false; comentario.focus(); }
-      : () => mudar(laudo, a.para, comentario, erro))));
+    const abrirParte = { devolvido: () => mostrarParte(devolver, comentario), aprovado: () => mostrarParte(confirmar, tema) };
+    decidir.append(...ACOES[laudo.situacao].map((a) => botao(a, a.nome, abrirParte[a.para] ?? (() => mudar(laudo, a.para, campos, erro)))));
+    // Só o servidor coloca o laudo aprovado na busca.
+    const naBusca = laudo.situacao === 'aprovado' && dados === comApi;
+    if (naBusca) {
+      const ver = botao({ para: 'ver' }, 'Ver na busca', async () => {
+        ver.disabled = true;
+        erro.textContent = '';
+        erro.textContent = await verNaBusca(laudo) ?? '';
+        ver.disabled = false;
+      });
+      decidir.append(ver);
+    }
     const falta = laudo.situacao === 'devolvido' ? laudo.historico.at(-1).comentario : '';
 
+    // O leitor de tela lê a orientação junto com o título, que recebe o foco depois de cada mudança.
+    titulo.setAttribute('aria-describedby', 'orientacao');
     ficha.replaceChildren(
       titulo,
       criar('section', { className: 'agora' },
-        criar('p', {}, ORIENTACOES[laudo.situacao]),
+        criar('p', { id: 'orientacao' }, naBusca ? 'Este laudo já está na busca.' : ORIENTACOES[laudo.situacao]),
         ...(falta ? [criar('p', {}, criar('b', {}, 'O que falta: '), falta)] : []),
         ...(laudo.pdf ? [] : [criar('p', {}, 'O PDF deste laudo não foi guardado. Envie o arquivo de novo para poder ler.')]),
-        decidir, devolver, erro),
+        decidir, devolver, confirmar, andamento, erro),
       sugestao(laudo.sugestao),
       criar('details', {}, criar('summary', {}, 'Histórico'), criar('ol', { className: 'historico' }, ...laudo.historico.map((h) => criar('li', {},
         criar('b', {}, SITUACOES[h.para]), criar('time', { dateTime: h.em }, quando(h.em)), ...(h.comentario ? [criar('p', {}, h.comentario)] : []))))));
@@ -110,57 +159,91 @@ export async function prepararAnalise() {
   function abrir(id) {
     aberto = id;
     mostrar('fila');
-    // Em tela estreita a ficha fica embaixo da fila: desce até ela para a pessoa ver o que abriu.
+    descer();
+  }
+
+  // Em tela estreita a ficha fica embaixo da fila: desce até ela para a pessoa ver o que abriu.
+  function descer() {
     if (matchMedia('(max-width:1180px)').matches) ficha.scrollIntoView({ block: 'start' });
   }
 
-  async function mudar(laudo, para, comentario, erro) {
-    const botoes = ficha.querySelectorAll('.decidir button');
-    for (const b of botoes) b.disabled = true;
+  async function mudar(laudo, para, { comentario, tema, tipo, andamento }, erro) {
+    // Desliga também a fila: se a pessoa abrisse outro laudo agora, a resposta apareceria no lugar errado.
+    const travar = (sim) => {
+      gravando = sim;
+      for (const b of document.querySelectorAll('#ficha .decidir button, #fila button')) b.disabled = sim;
+      andamento.textContent = sim ? 'Gravando. Pode levar alguns segundos.' : '';
+    };
+    travar(true);
+    erro.textContent = '';
     try {
-      laudos = await dados.mudar(laudo, { para, comentario: comentario.value });
+      const pedido = para === 'aprovado' ? { para, tema: tema.value, tipo: tipo.value } : { para, comentario: comentario.value };
+      ({ laudos } = await dados.mudar(laudo, pedido));
+      gravando = false;
       mostrar('ficha');
     } catch (e) {
-      erro.textContent = e instanceof MudancaInvalida ? e.message : 'Não foi possível gravar. Confira a conexão e tente de novo.';
-      for (const b of botoes) b.disabled = false;
+      // Sem resposta não dá para saber se o servidor gravou.
+      erro.textContent = e instanceof MudancaInvalida ? e.message : 'O servidor não respondeu. Atualize a página para ver se a mudança foi gravada.';
+      travar(false);
       if (para === 'devolvido') comentario.focus();
+      if (para === 'aprovado') tema.focus();
     }
   }
 
+  // Se a primeira leitura falhar, fica no navegador até recarregar. Depois de começar, nunca troca no meio.
   async function carregar() {
+    let r;
     try {
-      laudos = await dados.listar();
-      mostrar();
+      r = await comApi.listar();
     } catch {
-      fila.replaceChildren();
-      ficha.replaceChildren(criar('p', {}, 'Não foi possível abrir a fila de laudos.'),
-        criar('div', { className: 'decidir' }, criar('button', { type: 'button', onclick: carregar }, 'Tentar de novo')));
+      dados = semApi;
+      r = await semApi.listar();
     }
+    laudos = r.laudos;
+    // Só aparece quando o servidor tem o leitor de PDF, que precisa do Python.
+    envio.hidden = !r.envio;
+    $('#onde-grava').textContent = dados === comApi
+      ? 'Cada mudança fica gravada em um banco SQL. Só você vê a sua fila, e ela vale por 2 horas.'
+      : 'O servidor da análise não respondeu, então esta tela está rodando no seu navegador. As mudanças somem ao recarregar a página, e o laudo aprovado não entra na busca.';
+    mostrar();
   }
+  const filaPronta = () => (carregando ??= carregar());
 
-  $('#onde-grava').textContent = API
-    ? 'Cada mudança fica gravada em um banco SQL.'
-    : 'Nesta versão pública as mudanças somem ao recarregar a página. O projeto completo grava em um banco SQL.';
-  // Só o projeto completo recebe PDF: ler o arquivo precisa do Python.
   const envio = $('#envio');
-  envio.hidden = !API;
   const arquivo = envio.querySelector('input');
   const aviso = envio.querySelector('[role=status]');
   arquivo.addEventListener('change', async () => {
     const [pdf] = arquivo.files;
     if (!pdf) return;
     arquivo.disabled = true;
-    aviso.textContent = 'Lendo o PDF. Pode levar até um minuto.';
+    aviso.textContent = 'Lendo o PDF. Costuma ser rápido, mas pode levar mais de um minuto.';
+    const fichaDeAntes = ficha.firstChild; // muda quando a pessoa abre outro laudo ou grava uma mudança
     try {
-      laudos = await dados.enviar(pdf);
-      aberto = laudos.at(-1).id;
-      mostrar('ficha');
-      aviso.textContent = 'Laudo recebido e colocado na fila.';
+      // Confere aqui também, para não gastar o envio de um arquivo que o servidor vai recusar.
+      if (pdf.size > 4_000_000) throw new MudancaInvalida('Este arquivo passa de 4 MB. Escolha um PDF menor.');
+      ({ laudos } = await dados.enviar(pdf));
+      // Se a pessoa está mexendo em outro laudo, a ficha fica como está, para não apagar o que ela escreveu.
+      if (gravando || ficha.firstChild !== fichaDeAntes || ficha.querySelector('.devolver:not([hidden]), .confirmar:not([hidden])')) {
+        mostrarFila();
+        aviso.textContent = 'Laudo recebido. Ele está no fim da fila.';
+      } else {
+        aberto = laudos.at(-1).id;
+        mostrar('ficha');
+        descer();
+        aviso.textContent = 'Laudo recebido e colocado na fila.';
+      }
     } catch (e) {
-      aviso.textContent = e instanceof MudancaInvalida ? e.message : 'Não foi possível ler o PDF. Tente de novo.';
+      aviso.textContent = e instanceof MudancaInvalida ? e.message : 'O servidor não respondeu. Atualize a página para ver se o laudo entrou na fila, antes de enviar de novo.';
     }
     arquivo.disabled = false;
     arquivo.value = '';
+    // Campo desligado perde o foco: devolve, a não ser que a pessoa já esteja em outra parte.
+    if (document.activeElement === document.body) arquivo.focus({ preventScroll: true });
   });
-  await carregar();
+
+  // A fila só é pedida quando esta tela abre, para não criar um visitante a cada visita ao site.
+  const seAberta = () => { if (location.hash === '#analisar') filaPronta(); };
+  addEventListener('hashchange', seAberta);
+  seAberta();
+  return filaPronta;
 }

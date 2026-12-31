@@ -1,17 +1,21 @@
-// As mesmas perguntas valem para os dois motores: o Elasticsearch e a demonstração do navegador.
+// As mesmas perguntas valem para o Elasticsearch, o OpenSearch (ELASTIC_URL escolhe qual) e a busca do navegador.
 import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { promisify } from 'node:util';
 import { gerarCodigo } from '../scripts/gerar-codigo.js';
 import { documentos } from '../scripts/documentos.js';
 import { lerFiltros, montarConsulta, FiltroInvalido, ABRE } from '../site/consulta.js';
 import { criarBusca } from '../site/busca-local.js';
-import { ENDERECO, indexar, buscar } from '../api/elastic.js';
+import { pedir, atualizar, indexar, buscar, incluirNaBusca, apagarVencidos } from '../api/elastic.js';
 import { criarServidor } from '../api/servidor.js';
+import funcaoBusca from '../netlify/functions/busca.mjs';
 
 const f = (texto) => lerFiltros(new URLSearchParams(texto));
 const INDICE_TESTE = 'paginas-teste';
-const elasticLigado = await fetch(ENDERECO, { signal: AbortSignal.timeout(3000) }).then((r) => r.ok, () => false);
+const elasticLigado = await pedir('').then(() => true, () => false);
 const pular = elasticLigado ? false : 'Elasticsearch desligado: rode "docker compose up -d"';
 
 // Recebe um motor de busca e confere se ele responde certo.
@@ -97,15 +101,100 @@ describe('regras da busca', () => {
   });
 });
 
+describe('entrada do Netlify', () => {
+  test('explica o filtro errado com código 400', async () => {
+    const r = await funcaoBusca(new Request('https://exemplo.test/api/busca?tipo=Outro'));
+    assert.equal(r.status, 400);
+    assert.match((await r.json()).erro, /Use: Laudo/);
+  });
+  test('manda a senha no cabeçalho, avisa com 503 se a busca cair e não mostra a senha', async () => {
+    let recebido;
+    const falso = createServer((req, res) => { recebido = req.headers.authorization; res.writeHead(401).end('{"error":"x"}'); });
+    await new Promise((ok) => falso.listen(0, '127.0.0.1', ok));
+    // Outro processo, porque o endereço é lido uma vez só, quando o programa abre.
+    const { stdout } = await promisify(execFile)(process.execPath, ['--input-type=module', '-e', `
+      const { default: f } = await import(${JSON.stringify(new URL('../netlify/functions/busca.mjs', import.meta.url).href)});
+      const r = await f(new Request('https://exemplo.test/api/busca?q=aves'));
+      console.log(r.status, await r.text());`],
+    { env: { ...process.env, ELASTIC_URL: `http://ana:s%40nha@127.0.0.1:${falso.address().port}` } });
+    falso.close();
+    assert.equal(recebido, `Basic ${Buffer.from('ana:s@nha').toString('base64')}`);
+    assert.match(stdout, /^503 /);
+    assert.doesNotMatch(stdout, /nha/);
+  });
+});
+
 describe('demonstração no navegador', () => {
   const busca = criarBusca(documentos);
   mesmasPerguntas(async (filtros) => busca(filtros));
 });
 
-describe('Elasticsearch', { skip: pular }, () => {
+describe('motor de busca', { skip: pular }, () => {
   before(() => indexar(documentos, INDICE_TESTE));
-  after(() => fetch(`${ENDERECO}/${INDICE_TESTE}`, { method: 'DELETE' }));
+  after(() => pedir(INDICE_TESTE, 'DELETE'));
   mesmasPerguntas((filtros) => buscar(filtros, INDICE_TESTE));
+});
+
+describe('laudos enviados no motor de busca', { skip: pular }, () => {
+  const INDICE = 'paginas-teste-enviados';
+  const [ana, bia] = ['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222'];
+  const daqui = (minutos) => new Date(Date.now() + minutos * 60_000).toISOString();
+  const enviado = (id, dono, vence, paginas = ['O gambá foi visto na mata.', 'Outro gambá na trilha.']) => ({
+    id: `enviado-${id}`, titulo: `Laudo ${id}`, paginas, tipo: 'Laudo', tema: 'fauna', municipio: 'Não informado', data: '2026-12-31',
+    estudo: null, etapa: null, validade: null, foto: 'campoFauna', pdf: `/api/laudos/${id}/pdf`, dono, vence,
+  });
+  const ver = async (q, visitante) => (await buscar(f(q), INDICE, visitante)).resultados.map((r) => r.id);
+  before(async () => {
+    await indexar(documentos, INDICE);
+    await incluirNaBusca(enviado('da-ana', ana, daqui(60)), INDICE);
+    await incluirNaBusca(enviado('vencido', ana, daqui(-1)), INDICE);
+  });
+  after(() => pedir(INDICE, 'DELETE'));
+
+  test('só o dono acha, dentro do prazo, e cada laudo conta uma vez', async () => {
+    assert.deepEqual(await ver('q=gambá', ana), ['enviado-da-ana']);
+    assert.deepEqual(await ver('q=gambá', bia), []);
+    assert.deepEqual(await ver('q=gambá'), []);
+    assert.equal((await buscar(f(''), INDICE, ana)).total, documentos.length + 1);
+    assert.equal((await buscar(f(''), INDICE)).total, documentos.length);
+  });
+  test('dono e prazo nunca saem, nem dentro da consulta', async () => {
+    const r = await buscar(f('q=gambá'), INDICE, ana);
+    assert.deepEqual(r.consulta, montarConsulta(f('q=gambá')));
+    assert.doesNotMatch(JSON.stringify(r), new RegExp(`dono|vence|${ana}`));
+  });
+  test('se uma página falhar, nenhuma fica', async () => {
+    await assert.rejects(incluirNaBusca(enviado('pela-metade', ana, daqui(60), ['Um cachalote.', { errado: true }]), INDICE), /não foi indexada/);
+    assert.deepEqual(await ver('q=cachalote', ana), []);
+  });
+  test('índice criado antes dos laudos enviados ganha os campos que faltam', async () => {
+    await pedir('paginas-teste-antigo', 'PUT', { mappings: { properties: { id: { type: 'keyword' } } } });
+    try {
+      await incluirNaBusca(enviado('da-ana', ana, daqui(60)), 'paginas-teste-antigo');
+      const { properties: campos } = (await pedir('paginas-teste-antigo'))['paginas-teste-antigo'].mappings;
+      assert.deepEqual([campos.dono.type, campos.vence.type], ['keyword', 'date']); // como texto comum, o dono não acharia o laudo
+    } finally {
+      await pedir('paginas-teste-antigo', 'DELETE');
+    }
+  });
+  test('atualizar os publicados mantém os enviados, tira o que saiu da lista e cria o índice que falta', async () => {
+    const indice = 'paginas-teste-atualizar';
+    const [primeiro, segundo] = documentos;
+    try {
+      await atualizar([primeiro, segundo], indice);
+      await incluirNaBusca(enviado('da-ana', ana, daqui(60)), indice);
+      await atualizar([{ ...primeiro, titulo: 'Título novo', paginas: primeiro.paginas.slice(0, 1) }], indice);
+      const { resultados } = await buscar(f(''), indice, ana);
+      assert.deepEqual(resultados.map((r) => r.titulo).sort(), ['Laudo da-ana', 'Título novo']);
+      assert.equal((await pedir(`${indice}/_count`)).count, 3); // uma página do publicado e duas do enviado
+    } finally {
+      await pedir(`${indice}?ignore_unavailable=true`, 'DELETE');
+    }
+  });
+  test('a limpeza apaga só os vencidos', async () => {
+    assert.equal(await apagarVencidos(INDICE), 2); // as duas páginas do laudo vencido
+    assert.equal((await pedir(`${INDICE}/_count`)).count, documentos.flatMap((d) => d.paginas).length + 2);
+  });
 });
 
 describe('API', { skip: pular }, () => {
@@ -118,12 +207,14 @@ describe('API', { skip: pular }, () => {
   });
   after(async () => {
     servidor.close();
-    await fetch(`${ENDERECO}/paginas-teste-api`, { method: 'DELETE' });
+    await pedir('paginas-teste-api', 'DELETE');
   });
   test('responde a busca em JSON', async () => {
     const r = await fetch(`${base}/api/busca?q=aves`);
     assert.equal(r.status, 200);
-    assert.equal((await r.json()).motor, 'elasticsearch');
+    const { motor, tempo } = await r.json();
+    assert.match(motor, /^(elasticsearch|opensearch)$/);
+    assert.ok(tempo >= 0);
   });
   test('explica o filtro errado com código 400', async () => {
     const r = await fetch(`${base}/api/busca?tipo=Outro`);

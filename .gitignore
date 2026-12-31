@@ -2,6 +2,7 @@ node_modules/
 dados/
 .env
 .netlify/
+.vercel/
 *.zip
 __pycache__/
 

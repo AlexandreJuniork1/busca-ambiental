@@ -1,2 +1,14 @@
-numpy
-pymupdf
+numpy==2.5.5
+pymupdf==2.2
+
+# O pymupdf traz estes junto. A versão fica fixa para o site no ar ser igual ao computador onde foi testado.
+flatbuffers==25.12.19
+networkx==3.7
+onnxruntime==1.32.0
+packaging==26.4
+protobuf==7.37.0
+psutil==7.2.2
+pymupdf-layout==2.2
+pymupdf4llm==2.2
+pyyaml==6.0.4
+tabulate==0.10.0

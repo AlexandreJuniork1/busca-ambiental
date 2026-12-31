@@ -1,24 +1,35 @@
-// Conversa com o Elasticsearch pela própria API REST dele.
+// Conversa com o Elasticsearch pela própria API REST dele. O OpenSearch, da mesma família, entende os mesmos pedidos.
 import { montarConsulta, ABRE, FECHA } from '../site/consulta.js';
 
-export const ENDERECO = process.env.ELASTIC_URL || 'http://127.0.0.1:9200';
+// Na nuvem o endereço vem com usuário e senha: https://usuario:senha@endereco:porta
+const url = new URL(process.env.ELASTIC_URL || 'http://127.0.0.1:9200');
+// O fetch recusa senha dentro do endereço, então ela vai no cabeçalho.
+const senha = url.username && `Basic ${Buffer.from(`${decodeURIComponent(url.username)}:${decodeURIComponent(url.password)}`).toString('base64')}`;
+export const ENDERECO = url.origin;
 export const INDICE = process.env.ELASTIC_INDICE || 'paginas';
 
 export async function pedir(caminho, metodo = 'GET', corpo) {
   const resposta = await fetch(`${ENDERECO}/${caminho}`, {
     method: metodo,
-    headers: { 'Content-Type': caminho.includes('_bulk') ? 'application/x-ndjson' : 'application/json' },
+    headers: {
+      'Content-Type': caminho.includes('_bulk') ? 'application/x-ndjson' : 'application/json',
+      ...(senha && { Authorization: senha }),
+    },
     body: corpo && (typeof corpo === 'string' ? corpo : JSON.stringify(corpo)),
     signal: AbortSignal.timeout(10_000),
   });
   const dados = await resposta.json();
-  if (!resposta.ok) throw new Error(`Elasticsearch respondeu ${resposta.status}: ${JSON.stringify(dados.error)}`);
-  return dados;
+  if (!resposta.ok) throw new Error(`A busca respondeu ${resposta.status}: ${JSON.stringify(dados.error)}`);
+  // Só o Elasticsearch manda este cabeçalho. Assim a tela diz quem respondeu de verdade.
+  return { ...dados, motor: resposta.headers.has('x-elastic-product') ? 'elasticsearch' : 'opensearch' };
 }
+
+// Campos dos laudos enviados: o caminho do PDF, de quem é e até quando vale.
+const CAMPOS_DO_ENVIADO = { pdf: { type: 'keyword', index: false }, dono: { type: 'keyword' }, vence: { type: 'date' } };
 
 // Recria o índice. Cada página é um registro, para a busca saber em que página está o trecho.
 export async function indexar(documentos, indice = INDICE) {
-  await fetch(`${ENDERECO}/${indice}?ignore_unavailable=true`, { method: 'DELETE' });
+  await pedir(`${indice}?ignore_unavailable=true`, 'DELETE');
   // Cada texto é guardado de dois jeitos: pela raiz e como foi escrito, para achar erro de digitação.
   const texto = { type: 'text', analyzer: 'portugues', fields: { escrita: { type: 'text', analyzer: 'escrita' } } };
   const exato = { type: 'keyword' };
@@ -47,9 +58,27 @@ export async function indexar(documentos, indice = INDICE) {
         tipo: exato, estudo: exato, etapa: exato, tema: exato, empreendimento: exato, municipio: exato,
         data: { type: 'date' }, validade: { type: 'date' },
         mapa: { type: 'integer', index: false }, foto: { type: 'keyword', index: false },
+        ...CAMPOS_DO_ENVIADO,
       },
     },
   });
+  return gravar(documentos, indice);
+}
+
+// Atualiza os documentos publicados sem tirar a busca do ar nem os laudos enviados. Só cria o índice se ele ainda não existe.
+// Se a forma de tratar o texto mudar (settings, em indexar), é preciso recriar com indexar().
+export async function atualizar(documentos, indice = INDICE) {
+  if (!(indice in await pedir(`${indice}?ignore_unavailable=true`))) return indexar(documentos, indice);
+  await pedir(`${indice}/_mapping`, 'PUT', { properties: CAMPOS_DO_ENVIADO });
+  const total = await gravar(documentos, indice);
+  // Tira os publicados que saíram da lista. Laudo enviado tem dono e fica.
+  const atuais = documentos.flatMap((d) => d.paginas.map((_, i) => `${d.id}-${i + 1}`));
+  await pedir(`${indice}/_delete_by_query?conflicts=proceed&refresh=true`, 'POST',
+    { query: { bool: { must_not: [{ exists: { field: 'dono' } }, { ids: { values: atuais } }] } } });
+  return total;
+}
+
+async function gravar(documentos, indice) {
   // Grava tudo de uma vez (_bulk): uma linha com o endereço e outra com os dados.
   const linhas = documentos.flatMap(({ paginas, ...d }) =>
     paginas.flatMap((t, i) => [
@@ -61,11 +90,45 @@ export async function indexar(documentos, indice = INDICE) {
   return r.items.length;
 }
 
+// Põe na busca um laudo aprovado, sem mexer nos outros. Se falhar no meio, tira as páginas que já tinham entrado.
+export async function incluirNaBusca(documento, indice = INDICE) {
+  // Confere o índice antes: gravar em um índice que não existe criaria um errado, sem avisar.
+  // Também acrescenta os campos novos a um índice criado antes deles.
+  await pedir(`${indice}/_mapping`, 'PUT', { properties: CAMPOS_DO_ENVIADO });
+  try {
+    return await gravar([documento], indice);
+  } catch (erro) {
+    await tirarDaBusca(documento, indice).catch((e) => console.error(e));
+    throw erro;
+  }
+}
+
+// Tira da busca todas as páginas de um laudo.
+export async function tirarDaBusca(documento, indice = INDICE) {
+  const linhas = documento.paginas.map((_, i) => JSON.stringify({ delete: { _id: `${documento.id}-${i + 1}` } }));
+  await pedir(`${indice}/_bulk?refresh=true`, 'POST', linhas.join('\n') + '\n');
+}
+
+// Apaga da busca os laudos enviados que passaram do prazo.
+export async function apagarVencidos(indice = INDICE) {
+  const r = await pedir(`${indice}/_delete_by_query?conflicts=proceed&refresh=true`, 'POST', { query: { range: { vence: { lte: 'now' } } } });
+  return r.deleted;
+}
+
+// Quem pode ver o quê: os documentos publicados são de todos; o laudo enviado é só do dono, dentro do prazo.
+function visiveisPara(visitante) {
+  const publicado = { bool: { must_not: [{ exists: { field: 'dono' } }] } };
+  const meu = { bool: { filter: [{ term: { dono: visitante } }, { range: { vence: { gt: 'now' } } }] } };
+  return { bool: { should: visitante ? [publicado, meu] : [publicado], minimum_should_match: 1 } };
+}
+
 // Envia a consulta ao Elasticsearch e devolve só o que a tela precisa.
-export async function buscar(filtros, indice = INDICE) {
+export async function buscar(filtros, indice = INDICE, visitante) {
   const query = montarConsulta(filtros);
   const r = await pedir(`${indice}/_search?include_named_queries_score=true`, 'POST', {
-    query,
+    // O filtro de dono entra só aqui. A consulta mostrada na tela continua sendo a da pessoa.
+    query: { bool: { must: [query], filter: [visiveisPara(visitante)] } },
+    _source: { excludes: ['dono', 'vence'] }, // nunca saem na resposta
     size: 50, // limite de documentos por busca
     collapse: { field: 'id' }, // só a melhor página de cada documento
     // Conta documentos, e não páginas, para o total ficar certo.
@@ -77,7 +140,8 @@ export async function buscar(filtros, indice = INDICE) {
     highlight: { number_of_fragments: 0, pre_tags: [ABRE], post_tags: [FECHA], fields: { titulo: { matched_fields: ['titulo.escrita'] }, texto: { matched_fields: ['texto.escrita'] } } },
   });
   return {
-    motor: 'elasticsearch',
+    motor: r.motor,
+    tempo: r.took, // milissegundos dentro do motor de busca
     total: r.aggregations.documentos.value,
     consulta: query,
     // A nota vem separada em título e texto, para a tela explicar a ordem.

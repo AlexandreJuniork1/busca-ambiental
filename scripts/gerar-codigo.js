@@ -15,7 +15,7 @@ const documentos = await perguntar(palavra);
 
 // Mostra a resposta na tela
 mostrar(documentos);` },
-  { nome: 'O atendente', com: 'Node.js', arquivo: 'api/servidor.js', funcoes: ['export function criarServidor'],
+  { nome: 'O atendente', com: 'Node.js', arquivo: 'api/busca.js', funcoes: ['export async function responderBusca'],
     faz: 'Recebe o pedido da tela, confere se está certo e devolve a resposta. O nome técnico é API.',
     como: 'É o atendente do balcão: ouve o pedido, vai buscar e volta com a resposta.',
     resumo: `// Confere se o pedido está certo
@@ -26,7 +26,7 @@ const documentos = await buscar(pedido);
 
 // Entrega a resposta para a tela
 responder(documentos);` },
-  { nome: 'A pergunta', com: 'JavaScript e Elasticsearch', arquivo: 'site/consulta.js', funcoes: ['export function montarConsulta'],
+  { nome: 'A pergunta', com: 'JavaScript e Elasticsearch ou OpenSearch', arquivo: 'site/consulta.js', funcoes: ['export function montarConsulta'],
     faz: 'Diz ao sistema onde procurar e o que vale mais.',
     como: 'É como procurar uma receita: se o nome está na capa do livro, é quase certeza que é ele.',
     resumo: `procurar({
@@ -39,7 +39,7 @@ responder(documentos);` },
   // Errou uma letra? Encontra mesmo assim
   aceitaErro: true,
 });` },
-  { nome: 'A busca', com: 'Elasticsearch', arquivo: 'api/elastic.js', funcoes: ['export async function buscar'],
+  { nome: 'A busca', com: 'Elasticsearch ou OpenSearch', arquivo: 'api/elastic.js', funcoes: ['export async function buscar'],
     faz: 'Encontra os documentos e coloca o melhor em primeiro lugar.',
     como: 'É como separar os livros em uma pilha: o mais útil fica em cima.',
     resumo: `// Encontra as páginas que falam do assunto
@@ -50,7 +50,7 @@ paginas.ordenar(maiorNota);
 
 // Pinta as palavras encontradas
 paginas.marcar(palavra);` },
-  { nome: 'O índice', com: 'Elasticsearch', arquivo: 'api/elastic.js', funcoes: ['export async function indexar'],
+  { nome: 'O índice', com: 'Elasticsearch ou OpenSearch', arquivo: 'api/elastic.js', funcoes: ['export async function indexar'],
     faz: 'Lê todos os documentos antes, para a resposta sair rápido.',
     como: 'É o índice no fim de um livro: mostra em que página está cada palavra.',
     resumo: `// Para cada página de cada documento...
@@ -61,7 +61,7 @@ for (const pagina of documentos) {
   // Anota em que página cada palavra está
   indice.guardar(palavras, pagina);
 }` },
-  { nome: 'A IA', com: 'Python e Ollama', arquivo: 'ia/triagem.py', funcoes: ['def ler_pdf', 'def vetores', 'def sugerir'],
+  { nome: 'A IA', com: 'Python e Gemini ou Ollama', arquivo: 'ia/triagem.py', funcoes: ['def ler_pdf', 'def vetores', 'def sugerir'],
     faz: 'Lê o PDF que chegou, sugere o assunto e mostra laudos parecidos. É feita em Python.',
     como: 'É um estagiário: separa a papelada e dá um palpite, mas quem assina é você.',
     resumo: `# Lê o texto do PDF
@@ -72,9 +72,9 @@ assunto = ia.sugerir(texto)
 
 # A pessoa confere e decide
 mostrar(assunto, "Está certo?")` },
-  { nome: 'O histórico', com: 'SQL', arquivo: 'api/banco.js', funcoes: ['export function mudarSituacao', 'export function listarLaudos'],
+  { nome: 'O histórico', com: 'SQL (Postgres)', arquivo: 'api/banco.js', funcoes: ['export async function mudarSituacao', 'export async function listarLaudos'],
     faz: 'Guarda o que foi aprovado ou devolvido, com a data e o motivo. O nome técnico é banco SQL.',
-    como: 'É o caderno de protocolo: cada mudança ganha uma linha nova, e nada é apagado.',
+    como: 'É o caderno de protocolo: cada mudança ganha uma linha nova, sem apagar a anterior.',
     resumo: `-- Muda a situação do laudo
 UPDATE laudos SET situacao = 'aprovado'
 WHERE id = 1;

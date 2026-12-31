@@ -58,6 +58,14 @@ function motivo(r) {
   return partes.length ? el('p', { className: 'motivo' }, el('b', {}, 'Apareceu porque'), ` tem ${lista.format(partes)}.`) : null;
 }
 
+// A página de um laudo enviado pode ser longa: mostra só a parte em volta da primeira palavra encontrada.
+function encurtar(texto, limite = 400) {
+  if (texto.length <= limite) return texto;
+  const inicio = Math.max(0, texto.indexOf(ABRE) - 100);
+  const fim = inicio + limite;
+  return (inicio ? '… ' : '') + texto.slice(inicio, fim) + (fim < texto.length ? ' …' : '');
+}
+
 function resultado(r, i) {
   return el('li', { className: 'resultado' },
     el('div', { className: 'foto' }, foto(r.foto, i < 2)),
@@ -65,10 +73,11 @@ function resultado(r, i) {
       // Sem palavra digitada não há "mais parecido": a lista vem por data.
       i === 0 && r.nota ? el('span', { className: 'primeiro' }, 'Mais parecido com a sua busca') : null,
       trecho(r.tituloMarcado, 'h3'),
-      el('p', { className: 'dados' }, `${r.tipo}, ${r.municipio}, ${data(r.data)}${r.validade ? `. Vale até ${data(r.validade)}` : ''}`),
-      trecho(r.trecho),
+      el('p', { className: 'dados' }, `${r.tipo}, ${r.municipio === 'Não informado' ? 'município não informado' : r.municipio}, ${data(r.data)}${r.validade ? `. Vale até ${data(r.validade)}` : ''}`),
+      trecho(encurtar(r.trecho)),
       motivo(r),
-      el('a', { className: 'abrir', href: `pdfs/${r.id}.pdf#page=${r.pagina}`, target: '_blank', rel: 'noopener' }, `Abrir o PDF na página ${r.pagina}`)));
+      // O laudo que veio da análise traz o endereço do próprio PDF.
+      el('a', { className: 'abrir', href: `${r.pdf ?? `pdfs/${r.id}.pdf`}#page=${r.pagina}`, target: '_blank', rel: 'noopener' }, `Abrir o PDF na página ${r.pagina}`)));
 }
 
 function aviso(texto, botao, acao) {
@@ -76,13 +85,18 @@ function aviso(texto, botao, acao) {
   $('ver-todos').hidden = true;
 }
 
+// Diz quem respondeu de verdade nesta busca.
+const MOTORES = {
+  elasticsearch: (ms) => `Respondido pelo Elasticsearch em ${ms} ms, pela API do projeto.`,
+  opensearch: (ms) => `Respondido pelo OpenSearch em ${ms} ms, pela API do projeto. Ele é da mesma família do Elasticsearch.`,
+  navegador: () => 'O servidor de busca não respondeu agora, então esta busca rodou no seu navegador.',
+};
+
 function mostrar() {
   const { total, resultados } = resposta;
   const ordem = total > 1 && !resultados[0].nota ? ', do mais novo para o mais antigo' : '';
   $('conta').textContent = (total === 1 ? '1 documento encontrado' : `${total} documentos encontrados`) + ordem;
-  $('motor').textContent = resposta.motor === 'elasticsearch'
-    ? 'Esta busca usa a API do projeto com Elasticsearch.'
-    : 'Nesta versão pública a busca roda no navegador. O projeto completo usa uma API com Elasticsearch.';
+  $('motor').textContent = MOTORES[resposta.motor](resposta.tempo);
   if (!total) return aviso('Nenhum documento tem essas palavras com esses filtros. Tente um termo mais curto, como "nascente", ou veja todos os documentos.', 'Ver todos os documentos', limpar);
   // Mostra os primeiros e guarda o resto atrás de um botão, para a página ficar curta.
   $('lista').replaceChildren(...resultados.slice(0, todos ? undefined : PRIMEIROS).map(resultado));
@@ -91,17 +105,21 @@ function mostrar() {
   $('ver-todos').textContent = resto === 1 ? 'Ver mais 1 documento' : `Ver mais ${resto} documentos`;
 }
 
-// A busca de demonstração só é baixada quando não há API.
-let local;
+// Pergunta para a API, que consulta o motor de busca. Se ela falhar ou demorar, o navegador faz a busca no lugar.
+let local; // a busca do navegador só é baixada quando precisa
+let tentarApiEm = 0;
 async function consultar(params) {
-  if (API) {
-    // Projeto completo: pergunta para a API, que consulta o Elasticsearch.
-    const r = await fetch(`${API}?${params}`);
-    const corpo = await r.json();
-    if (!r.ok) throw r.status === 400 ? new FiltroInvalido(corpo.erro) : new Error(corpo.erro);
-    return corpo;
+  if (Date.now() >= tentarApiEm) {
+    try {
+      const r = await fetch(`${API}?${params}`, { signal: AbortSignal.timeout(5000) });
+      const corpo = await r.json();
+      if (r.ok) return corpo;
+      if (r.status === 400) throw new FiltroInvalido(corpo.erro);
+    } catch (erro) {
+      if (erro instanceof FiltroInvalido) throw erro;
+    }
+    tentarApiEm = Date.now() + 30_000; // evita esperar de novo a cada busca enquanto a API está fora
   }
-  // Site público: não há servidor, então a busca roda no navegador, com a mesma resposta.
   local ??= Promise.all([import('./busca-local.js'), fetch('documentos.json').then((r) => r.json())]).then(([m, docs]) => m.criarBusca(docs));
   return (await local)(lerFiltros(params));
 }
@@ -130,11 +148,41 @@ async function buscar() {
   }
 }
 
-function limpar() {
+function desmarcarFiltros() {
   for (const c of form.querySelectorAll('input[type=checkbox]')) c.checked = false;
   for (const s of form.querySelectorAll('select')) s.value = '';
+  form.querySelector('.mais > summary').textContent = 'Mais filtros';
+}
+
+function limpar() {
+  desmarcarFiltros();
   if (resposta?.total === 0) $('q').value = '';
   buscar();
+}
+
+// Leva da análise até o laudo aprovado. Quando não dá, fica onde está e devolve uma frase que explica.
+async function verNaBusca({ id, titulo }) {
+  const q = titulo.slice(0, 200); // limite da busca
+  tentarApiEm = 0; // foi a pessoa que pediu: tenta o servidor mesmo que ele tenha falhado há pouco
+  const nova = await consultar(new URLSearchParams({ q })).catch(() => null);
+  if (location.hash !== '#analisar') return; // a pessoa já foi para outra tela
+  if (!nova || nova.motor === 'navegador') return 'O servidor de busca não respondeu agora, e a busca do navegador não tem este laudo. Tente de novo em um minuto.';
+  const lugar = nova.resultados.findIndex((r) => r.id === `enviado-${id}`);
+  if (lugar < 0) return 'A busca não encontrou este laudo. A sua fila vale por 2 horas. Atualize a página para ver se ela venceu.';
+  desmarcarFiltros();
+  form.q.value = q;
+  pedido++; // uma busca antiga que ainda esteja a caminho não passa por cima desta
+  resposta = nova;
+  todos = lugar >= PRIMEIROS;
+  mostrar();
+  // A troca de tela volta ao topo; só depois dela o resultado pode receber o foco.
+  addEventListener('hashchange', () => {
+    const item = $('lista').children[lugar];
+    item.tabIndex = -1;
+    item.focus({ preventScroll: true });
+    item.scrollIntoView({ block: 'center' });
+  }, { once: true });
+  location.hash = 'buscar';
 }
 
 function creditos() {
@@ -166,7 +214,6 @@ for (const b of document.querySelectorAll('[data-ver-tema]')) b.addEventListener
   location.hash = 'buscar';
 });
 prepararTelas();
-prepararTutorial(form, buscar);
+prepararTutorial(form, buscar, prepararAnalise(verNaBusca));
 prepararCodigo(() => resposta);
-prepararAnalise();
 buscar();

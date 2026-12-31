@@ -9,13 +9,19 @@
     "codigo": "node scripts/gerar-codigo.js",
     "exemplos": "node scripts/gerar-exemplos.js",
     "indexar": "node api/indexar.js",
+    "indexar:nuvem": "node --env-file=.env api/indexar.js",
+    "publicar": "node scripts/publicar.js",
     "start": "node api/servidor.js",
     "test": "node --test testes/*.test.js && python -m unittest discover -s testes"
   },
   "engines": {
-    "node": ">=22"
+    "node": ">=22.12"
   },
   "devDependencies": {
     "pdfkit": "^0.21.0"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "^0.2.17",
+    "@netlify/database": "^2.0.6"
   }
 }

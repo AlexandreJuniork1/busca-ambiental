@@ -90,7 +90,7 @@
   <h2 id="conta" role="status">Buscando documentos</h2>
   <ol id="lista"></ol>
   <button type="button" id="ver-todos" hidden></button>
-  <p class="feito-com">Esta tela usa <button type="button" data-parte="A tela">JavaScript na página</button> <button type="button" data-parte="O atendente">Node.js no servidor</button> <button type="button" data-parte="A busca">Elasticsearch na busca</button></p>
+  <p class="feito-com">Esta tela usa <button type="button" data-parte="A tela">JavaScript na página</button> <button type="button" data-parte="O atendente">Node.js no servidor</button> <button type="button" data-parte="A busca">OpenSearch ou Elasticsearch na busca</button></p>
   <p id="motor"></p>
 </main>
 </div>
@@ -112,10 +112,10 @@
   <h2 id="analise-titulo">Laudos em análise</h2>
   <p>Escolha um laudo, leia o PDF e decida: aprovar ou devolver.</p>
   <div class="acoes"><button type="button" id="como-analise">Me mostre como funciona</button>
-  <div id="envio" hidden><label><input type="file" accept="application/pdf"><span>Enviar um laudo em PDF</span></label><span role="status"></span></div></div>
-  <div class="mesa"><ul id="fila"></ul><article id="ficha"></article></div>
-  <p class="feito-com">Esta tela usa <button type="button" data-parte="A IA">Python e IA para ler o PDF</button> <button type="button" data-parte="O histórico">SQL para guardar o histórico</button></p>
-  <p id="onde-grava"></p>
+  <div id="envio" hidden><label><input type="file" accept="application/pdf" aria-describedby="limites"><span>Enviar um laudo em PDF</span></label><small id="limites"><b>Não envie documento real.</b> Até 3 arquivos PDF, cada um com até 4 MB e 30 páginas.</small><span role="status"></span></div></div>
+  <div class="mesa"><ul id="fila"></ul><article id="ficha"><p>Abrindo a fila de laudos.</p></article></div>
+  <p class="feito-com">O servidor desta tela usa <button type="button" data-parte="A IA">Python e IA para ler o PDF</button> <button type="button" data-parte="O histórico">SQL para guardar o histórico</button></p>
+  <p id="onde-grava" role="status"></p>
 </section>
 <section class="feito" data-tela="feito" hidden aria-labelledby="feito-titulo">
   <h2 id="feito-titulo">Como foi feito</h2>
@@ -125,10 +125,10 @@
   </ul></div>
   <div class="grupo"><h3>Back-end<small>O que trabalha por trás</small></h3><ul>
     <li><button type="button" data-parte="O atendente"><b>Node.js com API REST</b>Recebe os pedidos da página e devolve a resposta.</button></li>
-    <li><button type="button" data-parte="A busca"><b>Elasticsearch</b>Procura nos documentos e põe o melhor em primeiro.</button></li>
+    <li><button type="button" data-parte="A busca"><b>OpenSearch ou Elasticsearch</b>Procura nos documentos e põe o melhor em primeiro. Os dois são da mesma família.</button></li>
     <li><button type="button" data-parte="A pergunta"><b>Consulta da busca</b>Mostra o que a sua última busca perguntou ao sistema.</button></li>
-    <li><button type="button" data-parte="O histórico"><b>SQL (SQLite)</b>Guarda cada aprovação e devolução dos laudos.</button></li>
-    <li><button type="button" data-parte="A IA"><b>Python com IA (Ollama)</b>Lê o PDF e sugere o assunto do laudo.</button></li>
+    <li><button type="button" data-parte="O histórico"><b>SQL (Postgres)</b>Guarda cada aprovação e devolução dos laudos.</button></li>
+    <li><button type="button" data-parte="A IA"><b>Python com IA (Gemini ou Ollama)</b>Lê o PDF e sugere o assunto do laudo.</button></li>
   </ul></div>
   <div class="grupo"><h3>Qualidade<small>O que garante que funciona</small></h3><ul>
     <li><button type="button" data-parte="Os testes"><b>Testes automáticos</b>Conferem a busca, a análise e as falhas da IA.</button></li>
@@ -136,7 +136,7 @@
   <button type="button" id="ver-codigo">Ver o código desde o começo</button>
 </section>
 <footer>
-  <p>Todos os documentos, municípios e empresas são inventados. Os animais das fotos são reais e vivem no Brasil.</p>
+  <p>Os documentos, municípios e empresas deste site são inventados. Os animais das fotos são reais e vivem no Brasil.</p>
   <details><summary>Créditos das fotos</summary><p id="creditos"></p></details>
 </footer>
 <dialog id="codigo" aria-labelledby="codigo-titulo">
